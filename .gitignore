@@ -1,0 +1,7 @@
+# Your real public keys (use ssh/authorized_keys.example as a template)
+ssh/authorized_keys
+
+# Tailscale auth key secret, if you write it to a file
+tailscale-secret.yaml
+*.secret
+.env

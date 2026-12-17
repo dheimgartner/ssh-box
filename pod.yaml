@@ -1,0 +1,68 @@
+# Pod "ssh-box": an OpenSSH server plus a Tailscale sidecar.
+#
+# Both containers share one network namespace. Tailscale runs in userspace
+# networking mode and forwards incoming tailnet connections to localhost,
+# where sshd listens on port 22. No ports are published on the host.
+#
+# Prerequisites (see README.md):
+#   - image localhost/ssh-box:latest built from ssh/
+#   - podman secret "ssh-box-tailscale" with key "authkey"
+#
+# Run by hand:   podman kube play pod.yaml
+# Stop:          podman kube down pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ssh-box
+  labels:
+    app: ssh-box
+spec:
+  hostname: ssh-box
+  restartPolicy: Always
+  containers:
+    - name: tailscale
+      image: docker.io/tailscale/tailscale:stable
+      env:
+        # Machine name in your tailnet (and MagicDNS name: ssh ssh-box)
+        - name: TS_HOSTNAME
+          value: ssh-box
+        # No /dev/net/tun or NET_ADMIN needed
+        - name: TS_USERSPACE
+          value: "true"
+        # Persist the node identity so the auth key is only needed once
+        - name: TS_STATE_DIR
+          value: /var/lib/tailscale
+        - name: TS_AUTH_ONCE
+          value: "true"
+        - name: TS_AUTHKEY
+          valueFrom:
+            secretKeyRef:
+              name: ssh-box-tailscale
+              key: authkey
+        # Extra "tailscale up" flags, e.g. "--advertise-tags=tag:ssh-box"
+        - name: TS_EXTRA_ARGS
+          value: ""
+      volumeMounts:
+        - name: ts-state
+          mountPath: /var/lib/tailscale
+
+    - name: sshd
+      image: localhost/ssh-box:latest
+      # Built locally; never try to pull it from a registry
+      imagePullPolicy: Never
+      volumeMounts:
+        - name: ssh-hostkeys
+          mountPath: /etc/ssh/hostkeys
+        - name: ssh-home
+          mountPath: /home
+
+  volumes:
+    - name: ts-state
+      persistentVolumeClaim:
+        claimName: ssh-box-ts-state
+    - name: ssh-hostkeys
+      persistentVolumeClaim:
+        claimName: ssh-box-hostkeys
+    - name: ssh-home
+      persistentVolumeClaim:
+        claimName: ssh-box-home

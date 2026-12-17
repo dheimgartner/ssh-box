@@ -1,0 +1,42 @@
+# Ubuntu 24.04 with OpenSSH, key-only login, one non-root sudo user.
+#
+# Build:   podman build -t localhost/ssh-box:latest ssh/
+# Options: --build-arg USERNAME=alice   (default: me)
+
+FROM docker.io/library/ubuntu:24.04
+
+ARG USERNAME=me
+ENV SSH_USER=${USERNAME}
+
+# Packages. Host keys are removed so that each deployment generates its own
+# at runtime (see entrypoint.sh) instead of baking them into the image.
+# pam_loginuid fails inside containers and would abort every login, so it is
+# made optional.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        openssh-server sudo ca-certificates curl less nano \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -f /etc/ssh/ssh_host_* \
+ && sed -i -E 's/^session\s+required\s+pam_loginuid\.so/session optional pam_loginuid.so/' /etc/pam.d/sshd
+
+# The login user. The image's default "ubuntu" user (UID 1000) is removed so
+# ours can take that UID. Password is set to "*": no password login is
+# possible, but the account is not "locked" (which would block key login).
+RUN (userdel --remove ubuntu 2>/dev/null || true) \
+ && useradd --create-home --shell /bin/bash --uid 1000 --groups sudo "${USERNAME}" \
+ && usermod --password '*' "${USERNAME}" \
+ && echo "${USERNAME} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-${USERNAME}" \
+ && chmod 440 "/etc/sudoers.d/90-${USERNAME}"
+
+# sshd configuration and the authorized public keys. Keys live under /etc/ssh
+# (not in the home directory) so a rebuild always applies the current list,
+# even though /home is a persistent volume.
+COPY hardening.conf /etc/ssh/sshd_config.d/10-hardening.conf
+COPY authorized_keys /etc/ssh/authorized_keys/${USERNAME}
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chown -R root:root /etc/ssh/authorized_keys \
+ && chmod 755 /etc/ssh/authorized_keys /usr/local/bin/entrypoint.sh \
+ && chmod 644 "/etc/ssh/authorized_keys/${USERNAME}" /etc/ssh/sshd_config.d/10-hardening.conf
+
+EXPOSE 22
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

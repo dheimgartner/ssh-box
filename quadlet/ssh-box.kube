@@ -1,0 +1,23 @@
+# systemd (Quadlet) unit for the ssh-box pod.
+#
+# Install (rootless, as your normal user):
+#   mkdir -p ~/.config/containers/systemd
+#   cp quadlet/ssh-box.kube ~/.config/containers/systemd/
+#   cp pod.yaml ~/.config/containers/systemd/ssh-box.yaml
+#   systemctl --user daemon-reload
+#   systemctl --user start ssh-box
+#   loginctl enable-linger "$USER"
+
+[Unit]
+Description=ssh-box: Ubuntu SSH container reachable via Tailscale
+
+[Kube]
+# Relative to this file's directory
+Yaml=ssh-box.yaml
+
+[Service]
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
