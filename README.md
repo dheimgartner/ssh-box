@@ -34,6 +34,7 @@ without opening any ports on your router.
 ```
 .
 ├── README.md
+├── Makefile                    # install / uninstall / purge shortcuts
 ├── pod.yaml                    # pod definition: tailscale + sshd, volumes, secret
 ├── quadlet/
 │   └── ssh-box.kube            # systemd (Quadlet) unit that runs pod.yaml
@@ -43,6 +44,22 @@ without opening any ports on your router.
     ├── hardening.conf          # sshd settings (key-only, no root)
     └── authorized_keys.example # template for your public keys
 ```
+
+## Quick start with `make`
+
+The Makefile automates the manual steps below (after completing the
+[prerequisites](#prerequisites), installing Podman and creating
+`ssh/authorized_keys`, i.e. steps 1–2):
+
+| Command | What it does |
+|---|---|
+| `make install` | Builds the image, prompts for the Tailscale auth key if the secret doesn't exist yet, installs the Quadlet unit, (re)starts `ssh-box` and enables linger. |
+| `make uninstall` | Stops the service and removes the Quadlet files. Keeps volumes, secret and image. |
+| `make purge` | `uninstall` plus deletes the secret, volumes and image (asks for confirmation; destroys `/home` and the Tailscale identity). |
+
+Use a different login user with `make install USERNAME=alice`. Re-run
+`make install` after editing `ssh/authorized_keys` or `pod.yaml`.
+You still need to disable key expiry in the Tailscale admin console (see step 6).
 
 ## Prerequisites
 
