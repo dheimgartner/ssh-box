@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# sbox: day-to-day commands for the ssh-box pod.
+# Install, rebuild and removal are handled by the Makefile (make install/uninstall/purge).
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+
+source "$SCRIPT_DIR/scripts/common.sh"
+source "$SCRIPT_DIR/scripts/status.sh"
+source "$SCRIPT_DIR/scripts/logs.sh"
+source "$SCRIPT_DIR/scripts/control.sh"
+source "$SCRIPT_DIR/scripts/shell.sh"
+source "$SCRIPT_DIR/scripts/tailscale.sh"
+source "$SCRIPT_DIR/scripts/fingerprint.sh"
+
+usage() {
+    cat <<EOF
+Usage: sbox <command> [args]
+
+Commands:
+  status                         Show systemd unit and pod status
+  logs [sshd|tailscale|unit] [-f]
+                                 Show logs (default: sshd); -f follows
+  start                          Start the ssh-box service
+  stop                           Stop the ssh-box service
+  restart                        Restart the ssh-box service
+  shell [user]                   Open a bash shell in the sshd container
+                                 (default: the login user; 'root' for root)
+  ts [args...]                   Run 'tailscale <args>' in the sidecar
+                                 (default: status)
+  fingerprint                    Print the SSH host key fingerprints
+  help                           Show this help
+
+Install, rebuild and removal: make install | make uninstall | make purge
+EOF
+}
+
+COMMAND=${1:-}
+shift || true
+
+case "$COMMAND" in
+    status)       cmd_status ;;
+    logs)         cmd_logs "$@" ;;
+    start)        cmd_start ;;
+    stop)         cmd_stop ;;
+    restart)      cmd_restart ;;
+    shell)        cmd_shell "$@" ;;
+    ts)           cmd_ts "$@" ;;
+    fingerprint)  cmd_fingerprint ;;
+    help|-h|--help) usage ;;
+    *)            usage; exit 1 ;;
+esac

@@ -35,6 +35,8 @@ without opening any ports on your router.
 .
 ├── README.md
 ├── Makefile                    # install / uninstall / purge shortcuts
+├── sbox                        # CLI entry point for day-to-day operations
+├── scripts/                    # sbox subcommands (one cmd_* function per file)
 ├── pod.yaml                    # pod definition: tailscale + sshd, volumes, secret
 ├── quadlet/
 │   └── ssh-box.kube            # systemd (Quadlet) unit that runs pod.yaml
@@ -53,9 +55,10 @@ The Makefile automates the manual steps below (after completing the
 
 | Command | What it does |
 |---|---|
-| `make install` | Builds the image, prompts for the Tailscale auth key if the secret doesn't exist yet, installs the Quadlet unit, (re)starts `ssh-box` and enables linger. |
-| `make uninstall` | Stops the service and removes the Quadlet files. Keeps volumes, secret and image. |
+| `make install` | Builds the image, prompts for the Tailscale auth key if the secret doesn't exist yet, installs the Quadlet unit, (re)starts `ssh-box`, enables linger and installs the [`sbox` CLI](#the-sbox-cli). |
+| `make uninstall` | Stops the service and removes the Quadlet files and the `sbox` CLI. Keeps volumes, secret and image. |
 | `make purge` | `uninstall` plus deletes the secret, volumes and image (asks for confirmation; destroys `/home` and the Tailscale identity). |
+| `make install-cli` / `make uninstall-cli` | Only install or remove the `sbox` CLI. |
 
 Use a different login user with `make install USERNAME=alice`. Re-run
 `make install` after editing `ssh/authorized_keys` or `pod.yaml`.
@@ -208,14 +211,29 @@ If you change `pod.yaml` later, copy it again and run
 
 ## Day-to-day operations
 
-| Task | Command |
-|---|---|
-| Status | `systemctl --user status ssh-box` |
-| Logs | `journalctl --user -u ssh-box -f` or `podman logs ssh-box-sshd` |
-| Tailscale status | `podman exec ssh-box-tailscale tailscale status` |
-| Shell without SSH | `podman exec -it -u me ssh-box-sshd bash` |
-| Restart | `systemctl --user restart ssh-box` |
-| Stop | `systemctl --user stop ssh-box` |
+| Task | `sbox` | Plain command |
+|---|---|---|
+| Status | `sbox status` | `systemctl --user status ssh-box` |
+| Logs | `sbox logs [sshd\|tailscale\|unit] [-f]` | `journalctl --user -u ssh-box -f` or `podman logs ssh-box-sshd` |
+| Tailscale status | `sbox ts` | `podman exec ssh-box-tailscale tailscale status` |
+| Shell without SSH | `sbox shell` (`sbox shell root` for root) | `podman exec -it -u me ssh-box-sshd bash` |
+| Host key fingerprints | `sbox fingerprint` | `podman logs ssh-box-sshd` |
+| Start / Restart / Stop | `sbox start` / `sbox restart` / `sbox stop` | `systemctl --user start\|restart\|stop ssh-box` |
+
+### The `sbox` CLI
+
+`make install` (or `make install-cli` on its own) copies `sbox` and
+`scripts/` to `~/.local/lib/ssh-box/` and links `~/.local/bin/sbox` to it.
+`~/.local/bin` is on the `PATH` of a default Ubuntu login shell; use
+`make install PREFIX=/some/where` to put it somewhere else. Run `sbox help` for
+all commands.
+
+`sbox` only handles runtime work. Rebuilding the image (new keys, changed
+`pod.yaml`, updates) stays with `make install`. `sbox ts` passes any arguments
+on to `tailscale` in the sidecar, e.g. `sbox ts ip` or `sbox ts netcheck`.
+
+To add a command, create `scripts/<name>.sh` with a `cmd_<name>()` function,
+then `source` it and add it to `usage()` and the `case` block in `sbox`.
 
 ### Change authorized keys
 
